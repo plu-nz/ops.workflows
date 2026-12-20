@@ -1,11 +1,12 @@
 # PLUNZ shared workflows
 
-Reusable GitHub Actions workflows for PLUNZ repositories. Product repositories keep their own event triggers, deployment gates, and product-specific steps. This repository supplies the common pnpm checks and Cloudflare Worker deployment job.
+Reusable GitHub Actions workflows for PLUNZ repositories. Product repositories keep their own event triggers, deployment gates, and product-specific steps. This repository supplies the common pnpm checks and Cloudflare deployment jobs for Workers and static assets.
 
 ## Workflows
 
 - [pnpm-ci.yml](.github/workflows/pnpm-ci.yml): install locked dependencies, run an optional verification script, and build.
 - [cloudflare-worker.yml](.github/workflows/cloudflare-worker.yml): build and deploy a root-level Wrangler Worker to production.
+- [cloudflare-static-assets.yml](.github/workflows/cloudflare-static-assets.yml): build a static site and deploy its assets directory with the Cloudflare `cf` CLI.
 
 See the [workflow index](.github/workflows/README.md) for caller examples and required secrets. Reference a reviewed commit SHA or release tag from callers. A change here affects consumers only when they update their reference.
 

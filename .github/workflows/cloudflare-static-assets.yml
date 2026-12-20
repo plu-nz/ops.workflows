@@ -1,0 +1,83 @@
+name: Cloudflare static assets production deploy
+
+on:
+  workflow_call:
+    inputs:
+      account-id:
+        description: Cloudflare account that owns the Worker
+        type: string
+        required: true
+      assets-directory:
+        description: Directory containing the built static site
+        type: string
+        required: false
+        default: ./dist
+      vite-variables:
+        description: Optional JSON object of public VITE_* build variables
+        type: string
+        required: false
+        default: '{}'
+      healthcheck-url:
+        description: Optional public URL to check after deployment
+        type: string
+        required: false
+        default: ''
+    secrets:
+      cloudflare-api-token:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.cloudflare-api-token }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ inputs.account-id }}
+      ASSETS_DIRECTORY: ${{ inputs.assets-directory }}
+      VITE_VARIABLES_JSON: ${{ inputs.vite-variables }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Check deployment credentials
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - run: pnpm install --frozen-lockfile
+      - name: Set public Vite build variables
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const values = JSON.parse(process.env.VITE_VARIABLES_JSON);
+          if (!values || Array.isArray(values) || typeof values !== 'object') {
+            throw new Error('vite-variables must be a JSON object');
+          }
+          for (const [key, value] of Object.entries(values)) {
+            if (!/^VITE_[A-Z0-9_]+$/.test(key) || typeof value !== 'string' || /[\r\n]/.test(value)) {
+              throw new Error(`Invalid public Vite variable: ${key}`);
+            }
+            fs.appendFileSync(process.env.GITHUB_ENV, `${key}=${value}\n`);
+          }
+          NODE
+      - run: pnpm run build
+      - name: Check built assets directory
+        run: test -d "$ASSETS_DIRECTORY"
+      - name: Install Cloudflare CLI
+        run: npm install --global cf@1.2.0
+      - name: Deploy static assets
+        run: cf deploy "$ASSETS_DIRECTORY"
+      - name: Check production endpoint
+        if: inputs.healthcheck-url != ''
+        env:
+          HEALTHCHECK_URL: ${{ inputs.healthcheck-url }}
+        run: curl --fail --silent --show-error --retry 6 --retry-delay 3 "$HEALTHCHECK_URL" > /dev/null
